@@ -27,3 +27,6 @@ Thumbs.db
 
 # LFS 占位素材记录（构建时生成，含时间戳，不入库）
 .easy-tile-placeholders.json
+
+# CI 失败日志回写（诊断用，可随时删除）
+# .ci-logs/
