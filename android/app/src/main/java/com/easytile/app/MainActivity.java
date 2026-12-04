@@ -38,6 +38,24 @@ public class MainActivity extends BridgeActivity {
         setupSystemBars();
     }
 
+    /**
+     * 返回键兜底：网页层（mobile-shell.js）会通过 backButton 事件消费返回键，
+     * 但当 WebView 尚未就绪或页面未加载完成时，交由系统默认行为（退出），
+     * 避免出现“按键无响应”。
+     *
+     * 注意：Capacitor 的 App 插件已监听 onBackPressed；这里只做安全网，
+     * 不重复消费事件。
+     */
+    @Override
+    public void onBackPressed() {
+        try {
+            super.onBackPressed();
+        } catch (Exception ignored) {
+            // 极端情况下（WebView 未初始化）直接结束，避免卡死
+            finish();
+        }
+    }
+
     /** 状态栏：浅色背景、深色图标；导航栏同样处理，避免底部黑条 */
     private void setupSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
