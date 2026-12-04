@@ -151,6 +151,41 @@ jobs:
             echo "未配置签名 Secrets，release APK 将使用 debug 签名（可直接安装，不可上架）"
           fi
 
+      # 快速自检：把能导致 Gradle 失败的常见前提一次性打印出来，
+      # 便于在 Actions 页面直接判断失败阶段（wrapper / SDK / JDK / 依赖）。
+      - name: 构建环境自检
+        working-directory: android
+        run: |
+          echo "===== JDK ====="
+          java -version 2>&1 || true
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "===== Android SDK ====="
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          ls "$ANDROID_HOME/build-tools" 2>/dev/null || true
+          echo "===== Gradle wrapper ====="
+          cat gradle/wrapper/gradle-wrapper.properties
+          ls -la gradlew gradle/wrapper/gradle-wrapper.jar
+          echo "===== Gradle 版本（会下载发行包） ====="
+          ./gradlew --version 2>&1 || echo "::error::gradlew --version 失败"
+          echo "===== 项目结构 ====="
+          ls -la
+          ls -la app/src/main/assets 2>/dev/null | head || true
+          echo "===== capacitor.settings.gradle 是否存在 ====="
+          test -f capacitor.settings.gradle && echo yes || echo "::error::缺失 capacitor.settings.gradle"
+          # 同时写一份到 Step Summary（构建失败时无需登录即可在 Actions 页面看到）
+          {
+            echo "### 构建环境自检"
+            echo '```'
+            java -version 2>&1 || true
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+            ls "$ANDROID_HOME/build-tools" 2>/dev/null || true
+            ./gradlew --version 2>&1 | head -20 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
       - name: 构建 Debug APK
         id: build_debug
         if: github.event.inputs.build_type != 'release' && github.event_name != 'release'
@@ -192,6 +227,15 @@ jobs:
             tail -60 /tmp/gradle-release.log
           fi
           exit $EXIT
+
+      - name: 上传 Gradle 日志（构建失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-logs
+          path: /tmp/gradle-*.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: 整理产物
         run: |
