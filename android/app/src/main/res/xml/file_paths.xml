@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  原生导出 / 分享的文件路径（FileProvider）。
+  Android 10+ 通过 MediaStore 写入“下载/EasyTile”，此处的 external-path
+  主要覆盖 Android 7–9 的公共下载目录，cache-path 供分享临时文件使用。
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="external" path="." />
+    <external-files-path name="external_files" path="." />
+    <external-cache-path name="external_cache" path="." />
+    <cache-path name="cache" path="." />
+    <files-path name="files" path="." />
+</paths>

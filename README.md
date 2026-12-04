@@ -10,6 +10,28 @@
 
 ---
 
+## 📱 Android 版（Capacitor）
+
+本仓库同时提供 **Android 原生封装**：基于 [Capacitor](https://capacitorjs.com/)，把同一套前端代码打包成 APK，
+在手机 / 平板上以原生 App 方式运行（离线可用，无需浏览器）。
+
+- 源码与构建说明：[`README-android.md`](README-android.md)
+- 自动打包：GitHub Actions（[`.github/workflows/android.yml`](.github/workflows/android.yml)）
+  - 推送到 `main` 分支即自动产出 Debug / Release APK
+  - 在 Actions 页面手动运行可自选构建类型
+  - 发布 Release（打 tag）时自动附加 APK 与 AAB
+
+```bash
+npm install
+npm run cap:sync      # 生成 www/ 并同步到 android/
+npm run android:debug # 本地出包（需 JDK 21 + Android SDK 36）
+```
+
+Android 端针对触屏做了专门适配：**底部 Tab + 抽屉式面板**、**单指平移 / 双指缩放 / 长按改尺寸**、
+**系统返回键逐级返回**、**导出文件写入「下载/EasyTile」并调起系统「打开方式」**。
+
+---
+
 ## 项目简介
 
 **EasyTile（易贴）** 是一款专为建材门店、铺贴师傅与室内设计师打造的纯前端 Web 工作站。项目基于原生 HTML5 Canvas + JavaScript 构建，所有户型识别（ONNX Runtime Web / PP-OCRv5）、几何排砖计算、花色贴图管理（IndexedDB）以及 DXF / DWG / PDF / Excel 图纸导出均在浏览器本地完成，无需后端服务器即可开箱运行。

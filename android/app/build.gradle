@@ -1,0 +1,149 @@
+apply plugin: 'com.android.application'
+
+
+// ---------------------------------------------------------------------------
+// 版本号：统一从 version.properties 读取，CI 中可用 -PeasytileVersionCode 覆盖
+// ---------------------------------------------------------------------------
+def versionProps = new Properties()
+def versionPropsFile = file("version.properties")
+if (versionPropsFile.exists()) {
+    versionPropsFile.withInputStream { versionProps.load(it) }
+}
+def easytileVersionCode = project.findProperty("easytileVersionCode") ?: versionProps.getProperty("versionCode", "1")
+def easytileVersionName = project.findProperty("easytileVersionName") ?: versionProps.getProperty("versionName", "1.0.0")
+
+// ---------------------------------------------------------------------------
+// 签名：优先使用环境变量（GitHub Actions Secrets），否则回退到 debug keystore。
+// 关键点：signingConfigs 必须在 buildTypes 之前定义，且 debug keystore
+//         不存在时（全新 CI runner）要能自动生成，否则 release 构建会失败。
+// ---------------------------------------------------------------------------
+def releaseKeystorePath = System.getenv("EASY_TILE_KEYSTORE")
+def hasReleaseKeystore = releaseKeystorePath && file(releaseKeystorePath).exists()
+def debugKeystoreDir = new File(System.getProperty("user.home"), ".android")
+def debugKeystoreFile = new File(debugKeystoreDir, "debug.keystore")
+
+// 全新 runner 上没有 debug.keystore：用 keytool 生成一个（与 Android Studio 默认一致）
+if (!debugKeystoreFile.exists()) {
+    debugKeystoreDir.mkdirs()
+    try {
+        def keytool = new File(System.getProperty("java.home"), "bin/keytool").absolutePath
+        def cmd = [keytool, "-genkeypair", "-v",
+                   "-keystore", debugKeystoreFile.absolutePath,
+                   "-storepass", "android", "-alias", "androiddebugkey",
+                   "-keypass", "android", "-keyalg", "RSA", "-keysize", "2048",
+                   "-validity", "10000",
+                   "-dname", "CN=Android Debug,O=Android,C=US"]
+        def proc = cmd.execute()
+        proc.waitFor()
+        if (proc.exitValue() != 0 || !debugKeystoreFile.exists()) {
+            logger.warn("生成 debug.keystore 失败（exit=${proc.exitValue()}）：${proc.err.text}")
+        } else {
+            logger.lifecycle("已自动生成 debug.keystore：${debugKeystoreFile.absolutePath}")
+        }
+    } catch (Exception e) {
+        logger.warn("生成 debug.keystore 异常：${e.message}")
+    }
+}
+
+android {
+    namespace = "com.easytile.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        applicationId "com.easytile.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // 版本号统一在 version.properties 中维护（GitHub Actions 会读取其中版本命名产物）
+        versionCode easytileVersionCode.toInteger()
+        versionName easytileVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+
+    // 必须先于 buildTypes 声明
+    signingConfigs {
+        debug {
+            storeFile debugKeystoreFile
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+        release {
+            if (hasReleaseKeystore) {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv("EASY_TILE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("EASY_TILE_KEY_ALIAS")
+                keyPassword System.getenv("EASY_TILE_KEY_PASSWORD")
+            } else {
+                // 无正式签名：复用 debug keystore，release APK 仍可直接安装（不可上架）
+                storeFile debugKeystoreFile
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // 未配置发布签名时用 debug 签名产出“可直接安装”的 release APK；
+            // GitHub Actions 注入 Secrets 后自动切换为正式签名。
+            signingConfig signingConfigs.release
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    // APK 文件名带版本号，方便在 Actions 产物中识别
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "EasyTile-${variant.versionName}-${variant.buildType.name}.apk"
+        }
+    }
+
+    // assets 下的 .onnx 模型与 .wasm 运行时无需 aapt 压缩：
+    // WebView 通过 https://localhost 读取，压缩后反而增加解压开销
+    androidResources {
+        noCompress += ['onnx', 'wasm', 'mjs', 'ttf', 'woff2']
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    // MainActivity 的系统栏与 FileProvider 依赖
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

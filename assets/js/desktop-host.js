@@ -123,6 +123,12 @@ const DesktopHost = (() => {
             };
         }
 
+        // 移动端（Capacitor Android）：交给原生导出适配层，
+        // 写入“下载/EasyTile”并调起系统“打开方式 / 分享”，返回结构保持一致。
+        if (typeof NativeExport !== 'undefined' && NativeExport.isNative && NativeExport.isNative()) {
+            return await NativeExport.saveBlob(blobOrContent, name, opts);
+        }
+
         // 浏览器降级：创建临时 Blob 下载链接
         const blob = blobOrContent instanceof Blob
             ? blobOrContent

@@ -1,0 +1,588 @@
+/* =========================================================================
+   EasyTile 移动端（Android / Capacitor）适配样式
+   =========================================================================
+   设计要点：
+   - 仅在“触屏 + 窄视口”时生效（html.is-native 由 native-host.js 标记，
+     html.is-touch 由 JS / 媒体查询兜底），桌面浏览器样式完全不受影响；
+   - 桌面版采用 286px 左栏 + 324px 右栏的三栏软件布局，手机无法容纳，
+     因此移动端改为：顶部精简标题栏 + 底部工具栏 + 左右抽屉面板；
+   - 抽屉由 app.js 中的 MobileShell 控制；纯 CSS 负责尺寸、触控热区与安全区。
+   ========================================================================= */
+
+@custom-media --mobile (max-width: 900px);
+
+:root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+}
+
+/* 触屏设备通用：去掉点击高亮、允许横向滚动时锁定手势方向 */
+html.is-touch,
+html.is-native {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+}
+
+html.is-touch .ribbon-btn,
+html.is-native .ribbon-btn,
+html.is-touch .ui-btn,
+html.is-native .ui-btn {
+    min-height: 30px;
+}
+
+@media (max-width: 900px) {
+
+    /* ------------------------------ 1. 整体框架 ------------------------------ */
+
+    html, body {
+        height: 100%;
+        overscroll-behavior: none;
+        touch-action: manipulation;
+    }
+
+    body {
+        /* 移动端不再使用 100vh：WebView 地址栏与键盘会导致抖动 */
+        height: 100% !important;
+        min-height: 100% !important;
+        padding-left: env(safe-area-inset-left, 0px);
+        padding-right: env(safe-area-inset-right, 0px);
+        background: var(--bg-app);
+    }
+
+    /* 顶部 Ribbon 改为单行紧凑工具栏 */
+    .ribbon-bar {
+        height: 46px;
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: env(safe-area-inset-top, 0px);
+        height: calc(46px + env(safe-area-inset-top, 0px));
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
+    }
+
+    .ribbon-left {
+        flex: 0 0 auto;
+    }
+
+    .titlebar-brand {
+        padding: 0 4px;
+        gap: 0;
+    }
+
+    .titlebar-brand .titlebar-title {
+        display: none;
+    }
+
+    .titlebar-logo {
+        width: 26px;
+        height: 26px;
+    }
+
+    /* 中间工具栏：横向可滚动，避免挤压换行 */
+    .ribbon-center {
+        flex: 1 1 auto;
+        min-width: 0;
+        justify-content: flex-start;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 2px;
+    }
+
+    .ribbon-center::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ribbon-center-panel {
+        justify-content: flex-start;
+        gap: 2px;
+        flex-wrap: nowrap;
+        min-width: max-content;
+        padding: 0;
+    }
+
+    /* 工具栏按钮：图标在上、文字在下的小方块，便于拇指点按 */
+    .ribbon-btn {
+        flex-direction: column;
+        gap: 2px;
+        height: auto;
+        min-height: 38px;
+        min-width: 42px;
+        padding: 3px 5px;
+        border-radius: var(--radius-md);
+        font-size: 10px;
+        line-height: 1.15;
+    }
+
+    .ribbon-btn > span:last-child,
+    .ribbon-btn > span:not(.ribbon-icon-wrap) {
+        font-size: 10px;
+        white-space: nowrap;
+    }
+
+    .ribbon-btn .ph,
+    .ribbon-btn .ph-fill {
+        font-size: 17px;
+        width: 17px;
+        height: 17px;
+    }
+
+    .ribbon-divider {
+        flex: 0 0 1px;
+        margin: 0 1px;
+        opacity: 0.7;
+    }
+
+    .ribbon-group {
+        gap: 1px;
+        padding: 0;
+    }
+
+    .ribbon-center .ribbon-btn.ribbon-tools-toggle {
+        display: none !important;
+    }
+
+    /* 移动端不需要窗口控制按钮（Android 系统返回键 / 手势已处理） */
+    .win-controls {
+        display: none !important;
+    }
+
+    /* 下拉菜单改为贴边浮层，避免超出屏幕 */
+    .ribbon-dropdown-menu {
+        position: fixed;
+        top: calc(46px + env(safe-area-inset-top, 0px));
+        left: 8px;
+        right: 8px;
+        width: auto;
+        max-width: none;
+        max-height: calc(100vh - 120px);
+        overflow-y: auto;
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-float);
+        z-index: 120;
+    }
+
+    .ribbon-dropdown:hover .ribbon-dropdown-menu,
+    .ribbon-dropdown.open .ribbon-dropdown-menu {
+        transform: none;
+    }
+
+    .ribbon-dropdown-right .ribbon-dropdown-menu,
+    .ribbon-dropdown-left .ribbon-dropdown-menu {
+        left: 8px;
+        right: 8px;
+    }
+
+    .ribbon-menu-item {
+        min-height: 42px;
+        font-size: 13px;
+        gap: 10px;
+    }
+
+    /* ------------------------------ 2. 主工作区 ------------------------------ */
+
+    main.flex-1 {
+        position: relative;
+        min-height: 0;
+    }
+
+    .workspace-center {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* 左右属性面板：变为覆盖式抽屉 */
+    .workstation-sidebar-left,
+    .workstation-sidebar-right {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: min(88vw, 340px);
+        max-width: 88vw;
+        z-index: 60;
+        box-shadow: var(--shadow-modal, 0 18px 48px rgba(15, 23, 42, 0.18));
+        transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+        will-change: transform;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 0;
+    }
+
+    .workstation-sidebar-left {
+        left: 0;
+        transform: translateX(-104%);
+        border-right: 1px solid var(--border-default);
+    }
+
+    .workstation-sidebar-right {
+        right: 0;
+        transform: translateX(104%);
+        border-left: 1px solid var(--border-default);
+    }
+
+    body.mobile-left-open .workstation-sidebar-left {
+        transform: translateX(0);
+    }
+
+    body.mobile-right-open .workstation-sidebar-right {
+        transform: translateX(0);
+    }
+
+    /* 抽屉遮罩 */
+    .mobile-scrim {
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 24, 39, 0.32);
+        z-index: 55;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+    }
+
+    body.mobile-drawer-open .mobile-scrim {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .mobile-scrim {
+        display: none;
+    }
+
+    body.mobile-drawer-open .mobile-scrim {
+        display: block;
+    }
+
+    /* 面板内的输入控件：保证手指点击热区 ≥ 36px */
+    .workstation-sidebar-left .ui-input,
+    .workstation-sidebar-right .ui-input,
+    .workstation-sidebar-left .ui-select,
+    .workstation-sidebar-right .ui-select {
+        min-height: 36px;
+    }
+
+    .workstation-sidebar-left .ui-btn,
+    .workstation-sidebar-right .ui-btn {
+        min-height: 34px;
+    }
+
+    .section-header {
+        height: 42px;
+    }
+
+    .panel-card > .section-header {
+        height: 42px;
+    }
+
+    /* ------------------------------ 3. 模式栏与画布 ------------------------------ */
+
+    .workspace-mode-bar {
+        height: 36px;
+        padding: 0 8px;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .workspace-mode-bar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mode-tab {
+        height: 28px;
+        padding: 0 12px;
+        font-size: 13px;
+    }
+
+    .mode-context-bar {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        scrollbar-width: none;
+    }
+
+    .mode-context-bar::-webkit-scrollbar {
+        display: none;
+    }
+
+    #canvas-wrapper {
+        touch-action: none;
+    }
+
+    /* 画布浮层：缩小并避开拇指区 */
+    .compass-hud {
+        left: 8px;
+        top: 8px;
+        width: 40px;
+        height: 40px;
+        transform: scale(0.86);
+        transform-origin: top left;
+        display: none;
+    }
+
+    .floor-hud {
+        left: 10px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .zoom-hud {
+        right: 10px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        padding: 3px;
+        gap: 0;
+    }
+
+    .zoom-hud button {
+        width: 34px;
+        min-width: 34px;
+        height: 34px;
+    }
+
+    .zoom-hud .ph {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+    }
+
+    .zoom-hud-text {
+        min-width: 44px;
+        font-size: 11px;
+    }
+
+    /* 底部状态栏：移动端只保留最常用开关，并加大触控热区 */
+    .workstation-footer {
+        height: auto;
+        min-height: 38px;
+        padding: 3px 8px calc(3px + env(safe-area-inset-bottom, 0px));
+        gap: 6px;
+        flex-wrap: nowrap;
+        overflow: hidden;
+    }
+
+    .workstation-footer > div:last-child {
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .workstation-footer > div:last-child::-webkit-scrollbar {
+        display: none;
+    }
+
+    .status-icon-btn {
+        min-width: 30px;
+        height: 30px;
+    }
+
+    #current-action-hint {
+        display: none;
+    }
+
+    .workstation-footer .status-indicator-dot {
+        display: none;
+    }
+
+    /* ------------------------------ 4. 弹窗与浮层 ------------------------------ */
+
+    .tc-modal-mask {
+        padding: 0 !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+    }
+
+    .tc-modal-panel {
+        width: 100% !important;
+        height: calc(100% - env(safe-area-inset-top, 0px)) !important;
+        max-height: none !important;
+        margin-top: env(safe-area-inset-top, 0px);
+        border-radius: 0 !important;
+    }
+
+    .tc-modal-head {
+        min-height: 44px;
+        padding: 6px 10px;
+    }
+
+    .ws-window {
+        width: 100% !important;
+        height: auto !important;
+        max-height: calc(100% - 16px) !important;
+        margin: 8px;
+    }
+
+    .ws-hero {
+        padding: 18px 16px 16px !important;
+    }
+
+    .ws-headline {
+        font-size: 24px !important;
+    }
+
+    /* 图片裁剪 / 花色选择弹窗：移动端上下布局 */
+    .sp-window {
+        width: 100% !important;
+        height: calc(100% - env(safe-area-inset-top, 0px)) !important;
+        max-height: none !important;
+        border-radius: 0 !important;
+    }
+
+    /* ------------------------------ 5. 移动端专属控件 ------------------------------ */
+
+    /* 底部工具条：移动端主操作入口（由 MobileShell 注入） */
+    .mobile-tabbar {
+        display: none;
+    }
+
+    .mobile-tabbar {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: stretch;
+        gap: 2px;
+        padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+        background: var(--bg-panel);
+        border-top: 1px solid var(--border-default);
+        z-index: 40;
+    }
+
+    .mobile-tab {
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        min-height: 46px;
+        padding: 4px 2px;
+        border: 0;
+        border-radius: var(--radius-md);
+        background: transparent;
+        color: var(--text-secondary);
+        font-size: 10px;
+        font-family: inherit;
+        cursor: pointer;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    .mobile-tab .ph {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+    }
+
+    .mobile-tab:active {
+        background: var(--bg-active);
+    }
+
+    .mobile-tab.is-active {
+        color: var(--primary-text);
+        background: var(--primary-soft);
+    }
+
+    .mobile-tab.is-active .ph {
+        color: var(--primary);
+    }
+
+    /* 抽屉内关闭按钮 */
+    .mobile-drawer-close {
+        display: none;
+    }
+
+    .workstation-sidebar-left .mobile-drawer-close,
+    .workstation-sidebar-right .mobile-drawer-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        width: 100%;
+        height: 34px;
+        gap: 6px;
+        border: 0;
+        border-bottom: 1px solid var(--border-light);
+        background: var(--bg-panel);
+        color: var(--text-muted);
+        font-size: 12px;
+        font-family: inherit;
+    }
+
+    .mobile-drawer-close .ph {
+        font-size: 14px;
+    }
+
+    /* 移动端隐藏桌面专属装饰 */
+    .ribbon-center .ribbon-group .ribbon-btn[data-mobile-hide="1"] {
+        display: none;
+    }
+
+    /* 横屏手机：进一步压缩纵向空间 */
+    @media (max-height: 520px) {
+        .ribbon-bar {
+            height: calc(40px + env(safe-area-inset-top, 0px));
+        }
+
+        .mobile-tabbar {
+            padding-top: 2px;
+            padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+        }
+
+        .mobile-tab {
+            min-height: 40px;
+            flex-direction: row;
+            gap: 4px;
+            font-size: 11px;
+        }
+
+        .workspace-mode-bar {
+            height: 32px;
+        }
+    }
+}
+
+/* 平板 / 横屏：保留双栏，但收窄侧栏 */
+@media (min-width: 901px) and (max-width: 1180px) {
+    .workstation-sidebar-left {
+        width: 250px;
+    }
+
+    .workstation-sidebar-right {
+        width: 280px;
+    }
+}
+
+/* 原生 WebView：禁用文本选择与长按菜单（输入框除外） */
+html.is-native body {
+    -webkit-touch-callout: none;
+}
+
+html.is-native input,
+html.is-native textarea,
+html.is-native select {
+    -webkit-user-select: auto;
+    user-select: auto;
+}
+
+/* =========================================================================
+   图标字体缺失兜底
+   -------------------------------------------------------------------------
+   assets/fonts/tilecalc-icons.woff 通过 Git LFS 存储。若克隆时未拉取 LFS，
+   该文件退化为文本指针，4 个铺法图标（直铺/工字/错缝/斜铺）会显示为空白。
+   这里在字体不可用时用文字缩写 + 边框替代，保证按钮仍可识别。
+   判定方式：字体加载失败时浏览器不会应用 @font-face，字符编码落入后备字体，
+   表现为空白方框。用 @supports + font-family 检测不可行，因此改用
+   document.fonts.check() 在脚本里打标记（见 mobile-shell.js 的 markIconFontFallback）。
+   ========================================================================= */
+html.icon-font-missing .ti {
+    font-family: var(--font-ui, system-ui, sans-serif) !important;
+    font-size: 10px !important;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--text-secondary, #5b6472);
+}
+html.icon-font-missing .ti::before { content: "▦"; }
+html.icon-font-missing .ti-pat-straight::before { content: "▤"; }
+html.icon-font-missing .ti-pat-brick::before { content: "▥"; }
+html.icon-font-missing .ti-pat-stagger::before { content: "▨"; }
+html.icon-font-missing .ti-pat-diag::before { content: "▧"; }

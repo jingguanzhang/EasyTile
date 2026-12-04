@@ -1,0 +1,63 @@
+package com.easytile.app;
+
+import android.os.Bundle;
+import android.view.View;
+import android.view.WindowManager;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import com.getcapacitor.BridgeActivity;
+
+/**
+ * EasyTile Android 主界面。
+ *
+ * 与默认 BridgeActivity 的差异：
+ *   1. 注册原生导出插件 {@link ExportPlugin}（保存到“下载/EasyTile”并调起系统“打开方式”）；
+ *   2. 全面屏：让 WebView 内容延伸到系统栏之下，由网页中的 safe-area 变量自行留白；
+ *   3. 状态栏使用浅色背景 + 深色图标，与工作站顶部工具栏一致；
+ *   4. 保持屏幕常亮（施工现场长时间查看排砖图），通过 configChanges 避免旋转重建。
+ */
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ExportPlugin.class);
+        super.onCreate(savedInstanceState);
+
+        // 屏幕常亮：施工现场平板/手机常被用作电子图纸
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
+            getBridge().getWebView().setVerticalScrollBarEnabled(false);
+            getBridge().getWebView().setHorizontalScrollBarEnabled(false);
+        }
+
+        setupSystemBars();
+    }
+
+    /** 状态栏：浅色背景、深色图标；导航栏同样处理，避免底部黑条 */
+    private void setupSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        View decor = getWindow().getDecorView();
+        WindowCompat.getInsetsController(getWindow(), decor).setAppearanceLightStatusBars(true);
+        WindowCompat.getInsetsController(getWindow(), decor).setAppearanceLightNavigationBars(true);
+
+        // 把安全区内边距交给网页：CSS 使用 env(safe-area-inset-*) 无法在部分
+        // Android WebView 中取得系统栏高度，因此这里注入自定义 CSS 变量。
+        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            final String js = String.format(
+                "(function(){var r=document.documentElement;if(!r)return;" +
+                    "r.style.setProperty('--sat','%dpx');r.style.setProperty('--sab','%dpx');" +
+                    "r.style.setProperty('--sal','%dpx');r.style.setProperty('--sar','%dpx');})();",
+                bars.top, bars.bottom, bars.left, bars.right
+            );
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+            }
+            return insets;
+        });
+    }
+}

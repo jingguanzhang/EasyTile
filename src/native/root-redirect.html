@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>EasyTile</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #F3F4F7; }
+</style>
+</head>
+<body>
+<!--
+  跳转页：/ 立即进入工作站（桌面浏览器与 WebView 共用同一入口，
+  不存在仅原生可用的中间页；此文件只是防止 WebView 打开根路径时出现目录列表。
+-->
+<script>location.replace('index.html' + (location.search || ''));</script>
+</body>
+</html>
