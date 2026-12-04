@@ -4,5 +4,6 @@
     <color name="colorPrimaryDark">#2449A8</color>
     <color name="colorAccent">#3463D8</color>
     <color name="splashBackground">#F3F4F7</color>
-    <color name="ic_launcher_background">#3463D8</color>
+    <!-- 注意：ic_launcher_background 由 res/values/ic_launcher_background.xml 定义，
+         此处不可重复声明，否则 aapt 报 "Duplicate resources" -->
 </resources>
