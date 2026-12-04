@@ -191,25 +191,45 @@ jobs:
         if: github.event.inputs.build_type != 'release' && github.event_name != 'release'
         working-directory: android
         run: |
-          set -o pipefail
-          # 注意：不要用 \`set -e\`，否则 gradlew 失败会让脚本在输出诊断前中止。
-          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-debug.log 2>&1
-          EXIT=$?
+          # 注意：不要用 set -e，否则 gradlew 失败会让脚本在输出诊断前中止。
+          {
+            echo "=== 构建开始 $(date -u +%FT%TZ) ==="
+            echo "pwd=$(pwd)"
+            echo "java=$(java -version 2>&1 | head -1)"
+            echo "GRADLE_USER_HOME=${GRADLE_USER_HOME:-未设置}"
+            echo "=== gradlew 输出 ==="
+          } > /tmp/gradle-debug.log
+
+          # Maven Central 对共享出口 IP 限流（429）时自动重试
+          EXIT=1
+          for ATTEMPT in 1 2 3; do
+            echo "" >> /tmp/gradle-debug.log
+            echo "===== 尝试 $ATTEMPT/3 $(date -u +%FT%TZ) =====" >> /tmp/gradle-debug.log
+            ./gradlew assembleDebug --no-daemon --stacktrace --console=plain >> /tmp/gradle-debug.log 2>&1
+            EXIT=$?
+            if [ $EXIT -eq 0 ]; then
+              echo "第 $ATTEMPT 次构建成功" >> /tmp/gradle-debug.log
+              break
+            fi
+            if grep -qE "429|Too Many Requests|Could not GET|Read timed out|Connection reset" /tmp/gradle-debug.log; then
+              echo "第 $ATTEMPT 次因仓库限流/网络失败，等待 30s 后重试" >> /tmp/gradle-debug.log
+              sleep 30
+              continue
+            fi
+            echo "第 $ATTEMPT 次构建失败（非网络原因），不再重试" >> /tmp/gradle-debug.log
+            break
+          done
+
           if [ $EXIT -ne 0 ]; then
             echo "构建失败（exit=$EXIT）——关键错误："
-            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed|Could not (resolve|find|download)" /tmp/gradle-debug.log \
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed|Could not (resolve|GET)|status code" /tmp/gradle-debug.log \
               | head -30 || true
             echo "---- 最后 80 行 ----"
             tail -80 /tmp/gradle-debug.log || true
-            # 写入 Step Summary：私有仓库未登录时的唯一可见渠道
             {
               echo "## Gradle 构建失败（Debug）"
               echo '```text'
-              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-debug.log | head -40 || true
-              echo '```'
-              echo "### 末 80 行"
-              echo '```text'
-              tail -80 /tmp/gradle-debug.log || true
+              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|Could not (resolve|GET)|status code" /tmp/gradle-debug.log | head -40 || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           fi
@@ -229,22 +249,30 @@ jobs:
           else
             TASKS="assembleRelease"
           fi
-          ./gradlew $TASKS --no-daemon --stacktrace --console=plain > /tmp/gradle-release.log 2>&1
-          EXIT=$?
+
+          echo "=== Release 构建开始 $(date -u +%FT%TZ) ===" > /tmp/gradle-release.log
+          EXIT=1
+          for ATTEMPT in 1 2 3; do
+            echo "" >> /tmp/gradle-release.log
+            echo "===== 尝试 $ATTEMPT/3 $(date -u +%FT%TZ) =====" >> /tmp/gradle-release.log
+            ./gradlew $TASKS --no-daemon --stacktrace --console=plain >> /tmp/gradle-release.log 2>&1
+            EXIT=$?
+            if [ $EXIT -eq 0 ]; then break; fi
+            if grep -qE "429|Too Many Requests|Could not GET|Read timed out|Connection reset" /tmp/gradle-release.log; then
+              echo "第 $ATTEMPT 次因仓库限流/网络失败，等待 30s 后重试" >> /tmp/gradle-release.log
+              sleep 30; continue
+            fi
+            break
+          done
+
           if [ $EXIT -ne 0 ]; then
-            echo "构建失败（exit=$EXIT）——关键错误："
-            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed|Could not (resolve|find|download)" /tmp/gradle-release.log \
-              | head -30 || true
-            echo "---- 最后 80 行 ----"
-            tail -80 /tmp/gradle-release.log || true
+            echo "Release 构建失败（exit=$EXIT）："
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|Could not (resolve|GET)|status code" /tmp/gradle-release.log | head -30 || true
+            tail -60 /tmp/gradle-release.log || true
             {
               echo "## Gradle 构建失败（Release）"
               echo '```text'
-              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-release.log | head -40 || true
-              echo '```'
-              echo "### 末 80 行"
-              echo '```text'
-              tail -80 /tmp/gradle-release.log || true
+              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|Could not (resolve|GET)|status code" /tmp/gradle-release.log | head -40 || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           fi
