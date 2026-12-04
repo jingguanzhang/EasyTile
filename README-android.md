@@ -184,3 +184,26 @@ npm run cap:sync        # = build-www + cap sync android
 
 **Q：导出文件在哪里？**
 文件管理器 →「下载 / EasyTile」。Android 10+ 也可在系统「文件」App 的“下载”里看到。
+
+
+---
+
+## 八、构建排错
+
+### GitHub Actions 构建失败怎么看日志
+
+1. 打开 Actions → 选择失败的运行；
+2. 左侧点「构建 APK」；
+3. 若页面提示 `Sign in to view logs`（仓库为私有 / 未登录），
+   直接看 **Summary** 页的「构建环境自检」表格，或下载 `gradle-logs` artifact。
+
+### 常见失败原因
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `gradlew: Permission denied` | 执行位丢失 | `git update-index --chmod=+x android/gradlew` |
+| 找不到 `capacitor.settings.gradle` | 未执行 `cap sync` | 工作流已包含同步步骤；本地执行 `npm run cap:sync` |
+| `noCompress` 配置报错 | Groovy 对只读集合赋值 | 已改用 `noCompress.addAll([...])` |
+| `debug.keystore` 不存在 | 全新 runner 无默认签名 | 构建脚本会自动用 keytool 生成 |
+| 编译报 `cannot find symbol` | `@capacitor/*` 版本与原生代码不匹配 | 确认 `npm ci` 使用了 `package-lock.json` |
+| `Unsupported class file major version` | JDK 版本过低 | 工作流使用 JDK 21，本地亦需 21 |
