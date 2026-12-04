@@ -6,6 +6,7 @@ import android.view.WindowManager;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
@@ -41,8 +42,12 @@ public class MainActivity extends BridgeActivity {
     private void setupSystemBars() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         View decor = getWindow().getDecorView();
-        WindowCompat.getInsetsController(getWindow(), decor).setAppearanceLightStatusBars(true);
-        WindowCompat.getInsetsController(getWindow(), decor).setAppearanceLightNavigationBars(true);
+        // getInsetsController 在部分 ROM 上可能返回 null，需判空
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decor);
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(true);
+            controller.setAppearanceLightNavigationBars(true);
+        }
 
         // 把安全区内边距交给网页：CSS 使用 env(safe-area-inset-*) 无法在部分
         // Android WebView 中取得系统栏高度，因此这里注入自定义 CSS 变量。

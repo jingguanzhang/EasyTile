@@ -41,6 +41,14 @@ public class ExportPlugin extends Plugin {
 
     @PluginMethod
     public void saveAndOpen(PluginCall call) {
+        handleSave(call, true);
+    }
+
+    /**
+     * 保存实现（save 与 saveAndOpen 共用）。
+     * openAfterSave 默认值来自调用方，但允许调用参数 open=false 覆盖。
+     */
+    private void handleSave(PluginCall call, boolean defaultOpen) {
         String filename = call.getString("filename");
         String data = call.getString("data");
         if (filename == null || filename.isEmpty()) {
@@ -52,9 +60,13 @@ public class ExportPlugin extends Plugin {
             return;
         }
 
-        boolean isBase64 = "base64".equalsIgnoreCase(call.getString("encoding", "base64"));
+        // 编码默认 utf8：与 native-export.js 的传参保持一致。
+        // 只有显式声明 base64（如 JPG/PDF/DXF 等二进制）时才做 Base64 解码。
+        String encoding = call.getString("encoding", "utf8");
+        boolean isBase64 = "base64".equalsIgnoreCase(encoding);
         String mime = call.getString("mime", guessMime(filename));
-        boolean openAfterSave = call.getBoolean("open", true);
+        Boolean openParam = call.getBoolean("open");
+        boolean openAfterSave = openParam != null ? openParam : defaultOpen;
 
         byte[] bytes;
         try {
@@ -87,8 +99,7 @@ public class ExportPlugin extends Plugin {
     /** 仅保存，不打开 */
     @PluginMethod
     public void save(PluginCall call) {
-        call.getData().put("open", false);
-        saveAndOpen(call);
+        handleSave(call, false);
     }
 
     private static class SavedFile {

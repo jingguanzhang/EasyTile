@@ -113,7 +113,9 @@ android {
     // assets 下的 .onnx 模型与 .wasm 运行时无需 aapt 压缩：
     // WebView 通过 https://localhost 读取，压缩后反而增加解压开销
     androidResources {
-        noCompress += ['onnx', 'wasm', 'mjs', 'ttf', 'woff2']
+        // Groovy 中 `noCompress += [...]` 会被解释为“赋值”，而 noCompress 是只读集合，
+        // 因此必须用 addAll 就地追加。
+        noCompress.addAll(['onnx', 'wasm', 'mjs', 'ttf', 'woff2'])
     }
 }
 

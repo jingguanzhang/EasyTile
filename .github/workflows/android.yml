@@ -152,9 +152,21 @@ jobs:
           fi
 
       - name: 构建 Debug APK
+        id: build_debug
         if: github.event.inputs.build_type != 'release' && github.event_name != 'release'
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee /tmp/gradle-debug.log
+          EXIT=${PIPESTATUS[0]}
+          if [ $EXIT -ne 0 ]; then
+            # 把关键错误行以 ::error:: 注解输出，便于在 Actions 页面直接看到
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-debug.log \
+              | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            echo "---- 最后 60 行日志 ----"
+            tail -60 /tmp/gradle-debug.log
+          fi
+          exit $EXIT
 
       - name: 构建 Release APK
         if: github.event.inputs.build_type != 'debug'
@@ -165,11 +177,21 @@ jobs:
           EASY_TILE_KEY_ALIAS: ${{ secrets.EASY_TILE_KEY_ALIAS }}
           EASY_TILE_KEY_PASSWORD: ${{ secrets.EASY_TILE_KEY_PASSWORD }}
         run: |
+          set -o pipefail
           if [ "${{ github.event_name }}" = "release" ] || [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
-            ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+            TASKS="assembleRelease bundleRelease"
           else
-            ./gradlew assembleRelease --no-daemon --stacktrace
+            TASKS="assembleRelease"
           fi
+          ./gradlew $TASKS --no-daemon --stacktrace --console=plain 2>&1 | tee /tmp/gradle-release.log
+          EXIT=${PIPESTATUS[0]}
+          if [ $EXIT -ne 0 ]; then
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-release.log \
+              | head -30 | while IFS= read -r line; do echo "::error::$line"; done
+            echo "---- 最后 60 行日志 ----"
+            tail -60 /tmp/gradle-release.log
+          fi
+          exit $EXIT
 
       - name: 整理产物
         run: |
