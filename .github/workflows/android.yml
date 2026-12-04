@@ -192,14 +192,26 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain 2>&1 | tee /tmp/gradle-debug.log
-          EXIT=${PIPESTATUS[0]}
+          # 注意：不要用 \`set -e\`，否则 gradlew 失败会让脚本在输出诊断前中止。
+          ./gradlew assembleDebug --no-daemon --stacktrace --console=plain > /tmp/gradle-debug.log 2>&1
+          EXIT=$?
           if [ $EXIT -ne 0 ]; then
-            # 把关键错误行以 ::error:: 注解输出，便于在 Actions 页面直接看到
-            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-debug.log \
-              | head -30 | while IFS= read -r line; do echo "::error::$line"; done
-            echo "---- 最后 60 行日志 ----"
-            tail -60 /tmp/gradle-debug.log
+            echo "构建失败（exit=$EXIT）——关键错误："
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed|Could not (resolve|find|download)" /tmp/gradle-debug.log \
+              | head -30 || true
+            echo "---- 最后 80 行 ----"
+            tail -80 /tmp/gradle-debug.log || true
+            # 写入 Step Summary：私有仓库未登录时的唯一可见渠道
+            {
+              echo "## Gradle 构建失败（Debug）"
+              echo '```text'
+              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-debug.log | head -40 || true
+              echo '```'
+              echo "### 末 80 行"
+              echo '```text'
+              tail -80 /tmp/gradle-debug.log || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           fi
           exit $EXIT
 
@@ -212,19 +224,29 @@ jobs:
           EASY_TILE_KEY_ALIAS: ${{ secrets.EASY_TILE_KEY_ALIAS }}
           EASY_TILE_KEY_PASSWORD: ${{ secrets.EASY_TILE_KEY_PASSWORD }}
         run: |
-          set -o pipefail
           if [ "${{ github.event_name }}" = "release" ] || [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             TASKS="assembleRelease bundleRelease"
           else
             TASKS="assembleRelease"
           fi
-          ./gradlew $TASKS --no-daemon --stacktrace --console=plain 2>&1 | tee /tmp/gradle-release.log
-          EXIT=${PIPESTATUS[0]}
+          ./gradlew $TASKS --no-daemon --stacktrace --console=plain > /tmp/gradle-release.log 2>&1
+          EXIT=$?
           if [ $EXIT -ne 0 ]; then
-            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-release.log \
-              | head -30 | while IFS= read -r line; do echo "::error::$line"; done
-            echo "---- 最后 60 行日志 ----"
-            tail -60 /tmp/gradle-release.log
+            echo "构建失败（exit=$EXIT）——关键错误："
+            grep -nE "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed|Could not (resolve|find|download)" /tmp/gradle-release.log \
+              | head -30 || true
+            echo "---- 最后 80 行 ----"
+            tail -80 /tmp/gradle-release.log || true
+            {
+              echo "## Gradle 构建失败（Release）"
+              echo '```text'
+              grep -E "^e: |error:|FAILURE:|What went wrong|Caused by:|> Task .*FAILED|Execution failed" /tmp/gradle-release.log | head -40 || true
+              echo '```'
+              echo "### 末 80 行"
+              echo '```text'
+              tail -80 /tmp/gradle-release.log || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           fi
           exit $EXIT
 
