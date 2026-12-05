@@ -20,6 +20,32 @@
 
 ---
 
+## 一点五、直接下载 APK（最快）
+
+不想自己构建？到 Release 页面直接下载安装包：
+
+**<https://github.com/jingguanzhang/EasyTile/releases>**
+
+| 文件 | 说明 |
+| --- | --- |
+| `EasyTile-1.0.0-release.apk` | **装这个**。可直接安装（未配置正式签名时用 debug 签名） |
+| `app-release.aab` | Google Play 上架包，普通用户用不到 |
+
+安装步骤：
+1. 手机上打开上面的链接，点 `EasyTile-1.0.0-release.apk`；
+2. 浏览器提示「可能有害」时选**仍要下载**（这是 Android 对非商店 APK 的常规提示）；
+3. 下载完成后点打开，系统提示「未知来源」→ 允许该浏览器安装；
+4. 安装完成，桌面出现 EasyTile 图标。
+
+支持 **Android 7.0（API 24）及以上**。
+
+> **两种下载方式的区别**
+> - **Release**（推荐）：公开可见，无需登录，手机浏览器直接下，链接固定；
+> - **Actions artifact**：需登录 GitHub，且要滚到运行详情页最底部，
+>   仓库私有或未登录时看不到。Release 就是从同样的构建产物自动发布出来的。
+
+---
+
 ## 二、快速开始
 
 > 需要 Node.js ≥ 22 与 npm 10+。

@@ -15,6 +15,8 @@
 本仓库同时提供 **Android 原生封装**：基于 [Capacitor](https://capacitorjs.com/)，把同一套前端代码打包成 APK，
 在手机 / 平板上以原生 App 方式运行（离线可用，无需浏览器）。
 
+- **直接下载 APK**：[Releases 页面](https://github.com/jingguanzhang/EasyTile/releases)
+  （选 `EasyTile-1.0.0-release.apk`，Android 7.0+）
 - 源码与构建说明：[`README-android.md`](README-android.md)
 - 自动打包：GitHub Actions（[`.github/workflows/android.yml`](.github/workflows/android.yml)）
   - 推送到 `main` 分支即自动产出 Debug / Release APK
