@@ -24,6 +24,13 @@ const MobileShell = (() => {
     let tabbar = null;
     let scrim = null;
 
+    /** 是否为工作站主页面（有侧栏 + 画布的工作区结构） */
+    function isWorkstationPage() {
+        return !!(document.querySelector('.workstation-sidebar-left')
+            || document.querySelector('#main-canvas')
+            || document.querySelector('.workstation-footer'));
+    }
+
     function isMobileViewport() {
         return !!(mql && mql.matches);
     }
@@ -82,6 +89,17 @@ const MobileShell = (() => {
 
     /* ------------------------------ 底部 Tab 栏 ------------------------------ */
 
+    /**
+     * 竖屏底栏：导航 Tab + 「更多」面板
+     * ---------------------------------------------------------------------
+     * 桌面版底部有一条状态栏（8 个显示开关 + 生成报价）。手机竖屏若同时保留
+     * 状态栏和导航栏，会吃掉 ~152px（约 19% 屏高），画布只剩一半。
+     *
+     * 这里把两者合并为一条 56px 底栏：
+     *   - 5 个导航 Tab（参数 / 画布 / 用量 / 工具 / 导出）
+     *   - 「更多」按钮上滑面板，装状态栏的全部开关（从原 footer 搬运）
+     * 原 footer 在竖屏下隐藏（见 mobile.css），横屏/平板仍保留。
+     */
     function buildTabbar() {
         if (tabbar) return tabbar;
         tabbar = document.createElement('nav');
@@ -108,6 +126,10 @@ const MobileShell = (() => {
                 <i class="ph ph-download-simple"></i>
                 <span>导出</span>
             </button>
+            <button type="button" class="mobile-tab mobile-tab-more" data-mobile-action="more" title="显示开关与报价">
+                <i class="ph ph-dots-three-circle"></i>
+                <span>更多</span>
+            </button>
         `;
         tabbar.addEventListener('click', (e) => {
             const btn = e.target.closest('[data-mobile-action]');
@@ -115,13 +137,213 @@ const MobileShell = (() => {
             const action = btn.dataset.mobileAction;
             if (action === 'left') toggleDrawer('left');
             else if (action === 'right') toggleDrawer('right');
-            else if (action === 'canvas') closeDrawers();
+            else if (action === 'canvas') { closeDrawers(); closeMoreSheet(); }
             else if (action === 'tools') openRibbonTools();
             else if (action === 'export') openRibbonMenu('btn-export-menu');
+            else if (action === 'more') toggleMoreSheet();
         });
-        // 放在底部状态栏之后、页面最末
         document.body.appendChild(tabbar);
+        buildMoreSheet();
         return tabbar;
+    }
+
+    /* --------------------------- 「更多」上滑面板 --------------------------- */
+
+    let moreSheet = null;
+
+    /** 从页面原有的底部状态栏搬运开关（保持勾选状态与事件绑定） */
+    function buildMoreSheet() {
+        if (moreSheet) return moreSheet;
+        moreSheet = document.createElement('div');
+        moreSheet.className = 'mobile-more-sheet';
+        moreSheet.setAttribute('role', 'dialog');
+        moreSheet.setAttribute('aria-label', '显示开关与报价');
+
+        const head = document.createElement('div');
+        head.className = 'mobile-more-head';
+        head.innerHTML = '<span>显示与操作</span><button type="button" class="mobile-more-close" aria-label="关闭">'
+            + '<i class="ph ph-x"></i></button>';
+        head.querySelector('.mobile-more-close').addEventListener('click', closeMoreSheet);
+
+        const body = document.createElement('div');
+        body.className = 'mobile-more-body';
+
+        // 1) 把桌面 footer 里的开关组整体移过来（DOM 搬移，事件与状态自然保留）
+        const footer = document.querySelector('.workstation-footer');
+        if (footer) {
+            const groups = footer.querySelectorAll(':scope > div');
+            const swtichGroup = groups[groups.length - 1];
+            if (swtichGroup) {
+                const cloned = swtichGroup.cloneNode(true);
+                cloned.className = 'mobile-more-switches';
+                // 克隆无法带事件：改为同步 checkbox 状态到原元素
+                body.appendChild(cloned);
+                syncSwitchClones(cloned, swtichGroup);
+            }
+        }
+
+        // 2) 报价按钮（从右侧栏搬运一份入口，竖屏下不用打开抽屉就能生成）
+        const quoteBtn = document.querySelector('#btn-open-quote');
+        if (quoteBtn) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'mobile-more-quote';
+            b.innerHTML = '<i class="ph ph-receipt"></i><span>生成报价单</span>';
+            b.addEventListener('click', () => {
+                closeMoreSheet();
+                document.getElementById('btn-open-quote')?.click();
+            });
+            body.appendChild(b);
+        }
+
+        // 3) 画布全屏切换（竖屏专用：隐藏所有栏，一屏专心画图）
+        const fsBtn = document.createElement('button');
+        fsBtn.type = 'button';
+        fsBtn.className = 'mobile-more-quote mobile-more-fullscreen';
+        fsBtn.innerHTML = '<i class="ph ph-arrows-out"></i><span>画布全屏</span>';
+        fsBtn.addEventListener('click', () => {
+            closeMoreSheet();
+            toggleCanvasFullscreen();
+        });
+        body.appendChild(fsBtn);
+
+        moreSheet.appendChild(head);
+        moreSheet.appendChild(body);
+        document.body.appendChild(moreSheet);
+
+        // 点击面板外关闭
+        document.addEventListener('pointerdown', (e) => {
+            if (!moreSheet || !moreSheet.classList.contains('is-open')) return;
+            if (!moreSheet.contains(e.target) && !e.target.closest('[data-mobile-action="more"]')) {
+                closeMoreSheet();
+            }
+        }, true);
+        return moreSheet;
+    }
+
+    /** 克隆的开关：点击时转投原元素，并保持勾选态同步 */
+    function syncSwitchClones(cloneRoot, sourceRoot) {
+        const clones = cloneRoot.querySelectorAll('label');
+        const sources = sourceRoot.querySelectorAll('label');
+        clones.forEach((label, i) => {
+            const src = sources[i];
+            if (!src) return;
+            const srcInput = src.querySelector('input[type=checkbox]');
+            const dstInput = label.querySelector('input[type=checkbox]');
+            if (dstInput && srcInput) dstInput.checked = srcInput.checked;
+            label.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                const si = src.querySelector('input[type=checkbox]');
+                if (!si) return;
+                si.click(); // 触发原绑定的 change 逻辑
+                if (dstInput && si) {
+                    dstInput.checked = si.checked;
+                    label.classList.toggle('active', si.checked);
+                }
+            });
+        });
+    }
+
+    function toggleMoreSheet() {
+        if (!moreSheet) return;
+        if (moreSheet.classList.contains('is-open')) closeMoreSheet();
+        else openMoreSheet();
+    }
+
+    function openMoreSheet() {
+        closeDrawers();
+        if (!moreSheet) return;
+        moreSheet.classList.add('is-open');
+        document.body.classList.add('mobile-more-open');
+        syncMoreSheetState();
+    }
+
+    function closeMoreSheet() {
+        if (!moreSheet) return;
+        moreSheet.classList.remove('is-open');
+        document.body.classList.remove('mobile-more-open');
+    }
+
+    function isMoreSheetOpen() {
+        return !!(moreSheet && moreSheet.classList.contains('is-open'));
+    }
+
+    /** 打开面板时把原 footer 的最新勾选状态同步到克隆控件 */
+    function syncMoreSheetState() {
+        const footer = document.querySelector('.workstation-footer');
+        if (!footer || !moreSheet) return;
+        const groups = footer.querySelectorAll(':scope > div');
+        const srcGroup = groups[groups.length - 1];
+        const dstGroup = moreSheet.querySelector('.mobile-more-switches');
+        if (!srcGroup || !dstGroup) return;
+        const srcs = srcGroup.querySelectorAll('label');
+        dstGroup.querySelectorAll('label').forEach((label, i) => {
+            const si = srcs[i]?.querySelector('input[type=checkbox]');
+            const di = label.querySelector('input[type=checkbox]');
+            if (si && di) { di.checked = si.checked; label.classList.toggle('active', si.checked); }
+        });
+    }
+
+    /* --------------------- 竖屏首次使用提示（一次性） --------------------- */
+
+    /**
+     * 竖屏第一次进入画布时给一条 3 秒提示，告诉用户：
+     *   · 「更多 → 画布全屏」可让画布铺满屏幕
+     *   · 横屏能获得更宽的绘图区
+     * 只提示一次（localStorage 记住），不打扰老用户。
+     */
+    function maybeShowPortraitTip() {
+        if (!isMobileViewport() || !isPortrait()) return;
+        let seen = false;
+        try { seen = localStorage.getItem('easytile.portraitTip') === '1'; } catch (e) { /* 忽略 */ }
+        if (seen) return;
+        try { localStorage.setItem('easytile.portraitTip', '1'); } catch (e) { /* 忽略 */ }
+
+        const tip = document.createElement('div');
+        tip.className = 'mobile-portrait-tip';
+        tip.innerHTML = '<span>提示：点「更多 → 画布全屏」可让画布铺满屏幕；横屏能获得更宽的绘图区</span>'
+            + '<button type="button" aria-label="知道了"><i class="ph ph-x"></i></button>';
+        const dismiss = () => {
+            tip.classList.add('is-hiding');
+            setTimeout(() => tip.remove(), 260);
+        };
+        tip.querySelector('button').addEventListener('click', dismiss);
+        document.body.appendChild(tip);
+        setTimeout(dismiss, 3600);
+    }
+
+    function isPortrait() {
+        return window.innerHeight > window.innerWidth;
+    }
+
+    /* ---------------------------- 画布全屏模式 ---------------------------- */
+
+    let canvasFullscreen = false;
+
+    function toggleCanvasFullscreen() {
+        canvasFullscreen = !canvasFullscreen;
+        document.documentElement.classList.toggle('mobile-canvas-fullscreen', canvasFullscreen);
+        // 画布尺寸变化，通知渲染层重算
+        window.dispatchEvent(new Event('resize'));
+        if (canvasFullscreen) {
+            notifyBridge('onCanvasFullscreen', { on: true });
+            // 全屏时给一个显眼的退出入口
+            ensureFullscreenExit();
+        } else {
+            document.querySelector('.mobile-fs-exit')?.remove();
+        }
+    }
+
+    function ensureFullscreenExit() {
+        if (document.querySelector('.mobile-fs-exit')) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mobile-fs-exit';
+        b.innerHTML = '<i class="ph ph-arrows-in"></i><span>退出全屏</span>';
+        b.addEventListener('click', () => {
+            if (canvasFullscreen) toggleCanvasFullscreen();
+        });
+        document.body.appendChild(b);
     }
 
     function syncTabs() {
@@ -186,7 +408,90 @@ const MobileShell = (() => {
         root.classList.toggle(TOUCH_CLASS, !!isTouch);
         root.classList.toggle('is-mobile', isMobileViewport());
         if (tabbar) tabbar.style.display = isMobileViewport() ? '' : 'none';
-        if (!isMobileViewport()) closeDrawers();
+        if (!isMobileViewport()) {
+            closeDrawers();
+            closeMoreSheet();
+            if (canvasFullscreen) toggleCanvasFullscreen();
+        }
+    }
+
+    /* ---------------------------- 数字输入增强 ---------------------------- */
+
+    /**
+     * 触屏上没有键盘上下键，`type=number` 的原生步进器也不显示。
+     * 这里给数字输入框补一对 ± 按钮，步长取 input 的 step 属性，
+     * 并对齐 min/max 边界。只处理带 step 的输入，避免误伤自由文本。
+     */
+    function enhanceNumberInputs() {
+        const enhanced = new WeakSet();
+
+        function decorate(input) {
+            if (enhanced.has(input)) return;
+            if (input.type !== 'number') return;
+            const step = parseFloat(input.getAttribute('step')) || 1;
+            // 已经是 combo-input 一员的，按钮挂在组合框内，避免破坏布局
+            const host = input.closest('.combo-input');
+            const parent = host || input.parentElement;
+            if (!parent) return;
+            enhanced.add(input);
+            parent.classList.add('has-number-stepper');
+
+            const wrap = document.createElement('span');
+            wrap.className = 'num-stepper';
+            wrap.innerHTML = '<button type="button" class="num-step num-step-down" tabindex="-1" aria-label="减少">'
+                + '<i class="ph ph-minus"></i></button>'
+                + '<button type="button" class="num-step num-step-up" tabindex="-1" aria-label="增加">'
+                + '<i class="ph ph-plus"></i></button>';
+
+            const bump = (dir) => {
+                const min = input.min !== '' ? parseFloat(input.min) : -Infinity;
+                const max = input.max !== '' ? parseFloat(input.max) : Infinity;
+                let v = parseFloat(input.value);
+                if (!isFinite(v)) v = isFinite(min) ? min : 0;
+                v = Math.min(max, Math.max(min, v + dir * step));
+                // 按 step 对齐，避免浮点误差堆积
+                const base = isFinite(min) ? min : 0;
+                v = base + Math.round((v - base) / step) * step;
+                v = Math.min(max, Math.max(min, v));
+                input.value = String(Number(v.toFixed(6)));
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+
+            wrap.querySelector('.num-step-up').addEventListener('click', (e) => { e.preventDefault(); bump(+1); });
+            wrap.querySelector('.num-step-down').addEventListener('click', (e) => { e.preventDefault(); bump(-1); });
+
+            if (host) {
+                // combo-input 内部：绝对定位在右侧（单位标签之前）
+                host.appendChild(wrap);
+            } else {
+                // 普通输入：包一层相对定位容器
+                const box = document.createElement('span');
+                box.className = 'num-stepper-host';
+                input.parentNode.insertBefore(box, input);
+                box.appendChild(input);
+                box.appendChild(wrap);
+            }
+        }
+
+        function scan(root) {
+            (root || document).querySelectorAll('input[type=number]').forEach(decorate);
+        }
+
+        scan(document);
+        // 面板是动态渲染的，监听新增节点
+        if (window.MutationObserver) {
+            const mo = new MutationObserver((records) => {
+                for (const r of records) {
+                    r.addedNodes && r.addedNodes.forEach((n) => {
+                        if (n.nodeType !== 1) return;
+                        if (n.matches && n.matches('input[type=number]')) decorate(n);
+                        if (n.querySelectorAll) n.querySelectorAll('input[type=number]').forEach(decorate);
+                    });
+                }
+            });
+            mo.observe(document.body, { childList: true, subtree: true });
+        }
     }
 
     /* ------------------------------ 返回键处理 ------------------------------ */
@@ -205,12 +510,16 @@ const MobileShell = (() => {
             const closeBtn = top.querySelector('[id^="btn-close"], .ws-close, [title^="关闭"]');
             if (closeBtn) { closeBtn.click(); return true; }
         }
-        // 2) 抽屉
+        // 2) 「更多」上滑面板
+        if (isMoreSheetOpen()) { closeMoreSheet(); return true; }
+        // 3) 画布全屏
+        if (canvasFullscreen) { toggleCanvasFullscreen(); return true; }
+        // 4) 抽屉
         if (hasOpenDrawer()) { closeDrawers(); return true; }
-        // 3) 顶部下拉 / 浮层
+        // 5) 顶部下拉 / 浮层
         const openDropdown = document.querySelector('.ribbon-dropdown.open');
         if (openDropdown) { openDropdown.classList.remove('open'); return true; }
-        // 4) 当前工具 / 选中态：交给 app.js 处理（Esc 同义）
+        // 6) 当前工具 / 选中态：交给 app.js 处理（Esc 同义）
         const b = bridge();
         if (b && typeof b.hasActiveInteraction === 'function' && b.hasActiveInteraction()) {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -235,18 +544,89 @@ const MobileShell = (() => {
 
     /* ------------------------------ 输入与键盘 ------------------------------ */
 
+    /**
+     * 键盘避让（竖屏输入的核心）
+     * ---------------------------------------------------------------------
+     * 竖屏下输入框集中在抽屉/弹窗里，键盘弹起会遮住下半屏。这里：
+     *   1. 用 visualViewport 算出键盘占用高度，写入 --keyboard-height；
+     *   2. 给 <html> 加 keyboard-open 标记，CSS 据此收起底栏、缩短弹窗；
+     *   3. 把聚焦的输入框滚动到可见区中部（留出键盘高度余量）；
+     * `adjustResize` 在 Android 上会改变 innerHeight，但 iOS/部分 ROM 不会，
+     * 所以两条路径都要覆盖。
+     */
     function bindKeyboardAdjust() {
-        // 键盘弹出时，把获得焦点的输入框滚动到可视区域
-        if (!window.visualViewport) return;
-        const vv = window.visualViewport;
-        const onResize = () => {
+        const root = document.documentElement;
+        const INPUT_SEL = /^(INPUT|TEXTAREA|SELECT)$/;
+
+        function applyKeyboardState() {
+            const vv = window.visualViewport;
+            let kb = 0;
+            if (vv) {
+                // visualViewport 的高度差即键盘（含浏览器 UI）占用
+                kb = Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0)));
+            }
+            // 小于 120px 视为浏览器地址栏抖动，不算键盘
+            const open = kb > 120;
+            root.style.setProperty('--keyboard-height', open ? kb + 'px' : '0px');
+            root.classList.toggle('keyboard-open', open);
+            return open;
+        }
+
+        function scrollFocusedIntoView(open) {
             const el = document.activeElement;
-            if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+            if (!el || !INPUT_SEL.test(el.tagName)) return;
             setTimeout(() => {
-                try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* 忽略 */ }
-            }, 60);
-        };
-        vv.addEventListener('resize', onResize);
+                try {
+                    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                } catch (e) { /* 忽略 */ }
+            }, open ? 120 : 60);
+        }
+
+        if (window.visualViewport) {
+            const vv = window.visualViewport;
+            const onVV = () => { const open = applyKeyboardState(); if (open) scrollFocusedIntoView(true); };
+            vv.addEventListener('resize', onVV);
+            vv.addEventListener('scroll', onVV);
+        } else {
+            // 没有 visualViewport：退化为 focus 状态判断
+            document.addEventListener('focusin', (e) => {
+                if (INPUT_SEL.test(e.target.tagName)) {
+                    root.classList.add('keyboard-open');
+                    root.style.setProperty('--keyboard-height', '280px');
+                    scrollFocusedIntoView(true);
+                }
+            });
+            document.addEventListener('focusout', () => {
+                setTimeout(() => {
+                    if (!INPUT_SEL.test(document.activeElement?.tagName || '')) {
+                        root.classList.remove('keyboard-open');
+                        root.style.setProperty('--keyboard-height', '0px');
+                    }
+                }, 80);
+            });
+        }
+
+        // 失焦时重置（部分机型不触发 visualViewport change）
+        document.addEventListener('focusout', () => {
+            setTimeout(() => {
+                if (!INPUT_SEL.test(document.activeElement?.tagName || '')) {
+                    applyKeyboardState();
+                }
+            }, 120);
+        });
+
+        // 回车收起键盘（单行输入）
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            const t = e.target;
+            if (!t || t.tagName !== 'INPUT') return;
+            if (t.type === 'number' || t.inputMode === 'numeric') {
+                e.preventDefault();
+                t.blur();
+            }
+        });
+
+        applyKeyboardState();
         if (typeof NativeHost !== 'undefined') NativeHost.hideKeyboardOnEnter(document);
     }
 
@@ -276,6 +656,61 @@ const MobileShell = (() => {
     }
 
     /* ------------------------------ 启动 / 停止 ------------------------------ */
+
+    /**
+     * 抽屉横滑关闭
+     * ---------------------------------------------------------------------
+     * 竖屏下抽屉占满大部分宽度，右上角的关闭按钮对左手用户不友好。
+     * 支持：左抽屉左滑关闭、右抽屉右滑关闭（与系统侧滑返回手势一致）。
+     * 只在抽屉内部的「非滚动区」起手时生效，避免干扰面板内的列表滚动。
+     */
+    function bindDrawerSwipe() {
+        const THRESHOLD = 64;   // 位移阈值（px）
+        const SLOP = 14;        // 纵向容差：超过则判定为滚动，不拦截
+        let tracking = null;
+
+        function attach(panel, side) {
+            if (!panel || panel.dataset.swipeBound === '1') return;
+            panel.dataset.swipeBound = '1';
+
+            panel.addEventListener('pointerdown', (e) => {
+                if (e.pointerType === 'mouse') return;
+                if (!isMobileViewport()) return;
+                if (!document.body.classList.contains(`mobile-${side}-open`)) return;
+                tracking = { id: e.pointerId, x: e.clientX, y: e.clientY, side, panel };
+            }, { passive: true });
+
+            panel.addEventListener('pointermove', (e) => {
+                if (!tracking || e.pointerId !== tracking.id) return;
+                const dx = e.clientX - tracking.x;
+                const dy = Math.abs(e.clientY - tracking.y);
+                // 纵向位移明显 → 视为滚动，放弃本次判定
+                if (dy > SLOP) { tracking = null; return; }
+                // 方向不对（左抽屉右滑 / 右抽屉左滑）→ 放弃
+                if (tracking.side === 'left' && dx > 0) return;
+                if (tracking.side === 'right' && dx < 0) return;
+                // 达到阈值即关闭
+                if (Math.abs(dx) >= THRESHOLD) {
+                    closeDrawers();
+                    tracking = null;
+                }
+            }, { passive: true });
+
+            const reset = () => { tracking = null; };
+            panel.addEventListener('pointerup', reset, { passive: true });
+            panel.addEventListener('pointercancel', reset, { passive: true });
+        }
+
+        // 抽屉可能是延迟渲染的，用 MutationObserver 兜底
+        const bindAll = () => {
+            attach(document.querySelector('.workstation-sidebar-left'), 'left');
+            attach(document.querySelector('.workstation-sidebar-right'), 'right');
+        };
+        bindAll();
+        if (window.MutationObserver) {
+            new MutationObserver(bindAll).observe(document.body, { childList: true, subtree: false });
+        }
+    }
 
     function mountScrim() {
         if (scrim) return;
@@ -324,6 +759,10 @@ const MobileShell = (() => {
 
     function init() {
         if (initialized) return;
+        // 只在工作站主页面（index.html）初始化移动壳。
+        // quote/tukuan/help 等页面同样会加载本脚本（构建时统一注入），
+        // 但它们没有侧栏 / 画布 / 底部状态栏，注入导航底栏只会碍事。
+        if (!isWorkstationPage()) return;
         initialized = true;
         mql = window.matchMedia(MOBILE_MQ);
         detectIconFont();
@@ -337,9 +776,11 @@ const MobileShell = (() => {
         buildTabbar();
         mountScrim();
         mountDrawerCloseButtons();
+        bindDrawerSwipe();
         if (typeof TouchGestures !== 'undefined') TouchGestures.bindAll();
         bindBackButton();
         bindKeyboardAdjust();
+        enhanceNumberInputs();
         patchDesktopInteractions();
         syncViewportClass();
 
@@ -350,18 +791,25 @@ const MobileShell = (() => {
             window.dispatchEvent(new Event('resize'));
         });
 
-        // 原生端：状态栏 / 启动图 / 首次进入横屏提示
+        // 原生端：状态栏 / 启动图 / 首次竖屏使用提示
         if (typeof NativeHost !== 'undefined' && NativeHost.isNative()) {
             NativeHost.syncViewportInsets();
             NativeHost.styleStatusBar();
             NativeHost.hideSplash(900);
             notifyBridge('onNativeReady', { platform: NativeHost.platform() });
         }
+        maybeShowPortraitTip();
     }
 
     return {
         init,
         detectIconFont,
+        openMoreSheet,
+        closeMoreSheet,
+        isMoreSheetOpen,
+        toggleCanvasFullscreen,
+        isCanvasFullscreen: () => canvasFullscreen,
+        toggleMoreSheet,
         isEnabled,
         isMobileViewport,
         openDrawer,
