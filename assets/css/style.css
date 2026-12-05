@@ -2776,7 +2776,8 @@ input[type="range"] {
     src: url('../fonts/tilecalc-icons.woff') format('woff');
     font-weight: normal;
     font-style: normal;
-    font-display: block;
+    /* swap：字体缺失（如未拉取 Git LFS）时立即用后备字体，避免图标空白 3 秒 */
+    font-display: swap;
 }
 .ph,
 .ph-fill,

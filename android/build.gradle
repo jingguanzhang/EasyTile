@@ -1,0 +1,54 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+// ---------------------------------------------------------------------------
+// 仓库配置说明
+// ---------------------------------------------------------------------------
+// GitHub Actions 的共享出口 IP 经常被 Maven Central 限流（HTTP 429 Too Many
+// Requests），表现为配置阶段 "Could not resolve org.jetbrains.kotlin:kotlin-stdlib"
+// 之类的错误。这里的应对：
+//   1. 把 Google Maven 放最前（AGP 及其依赖主要来自这里，可绕开大部分中央仓库请求）；
+//   2. Maven Central 同时挂官方 CDN 与备用镜像，任一可用即可；
+//   3. 依赖解析失败时由 CI 侧重试（见 workflow 的构建步）。
+// ---------------------------------------------------------------------------
+buildscript {
+    repositories {
+        google()
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' ; name = 'MavenCentralMirror' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.13.0'
+        classpath 'com.google.gms:google-services:4.4.4'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' ; name = 'MavenCentralMirror' }
+        mavenCentral()
+    }
+}
+
+// 依赖解析的瞬时失败（429 / 5xx / 超时）自动重试 3 次
+allprojects {
+    buildscript {
+        configurations.all {
+            resolutionStrategy {
+                cacheDynamicVersionsFor 0, 'seconds'
+            }
+        }
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}

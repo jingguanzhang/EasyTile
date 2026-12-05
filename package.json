@@ -1,0 +1,32 @@
+{
+  "name": "easytile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EasyTile 易贴 — 室内排砖算量与施工图工作站（Android / Capacitor 版）",
+  "license": "UNLICENSED",
+  "scripts": {
+    "www": "node scripts/placeholder-assets.mjs && node scripts/build-www.mjs",
+    "cap:sync": "npm run www && npx cap sync android",
+    "cap:open": "npx cap open android",
+    "icons": "node scripts/gen-icons.mjs",
+    "android:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
+    "android:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
+    "android:bundle": "npm run cap:sync && cd android && ./gradlew bundleRelease",
+    "android:clean": "cd android && ./gradlew clean",
+    "www:restore": "node scripts/restore-placeholders.mjs",
+    "lfs:pull": "git lfs pull"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}

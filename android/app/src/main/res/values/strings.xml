@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EasyTile</string>
+    <string name="title_activity_main">EasyTile</string>
+    <string name="package_name">com.easytile.app</string>
+    <string name="custom_url_scheme">com.easytile.app</string>
+</resources>
